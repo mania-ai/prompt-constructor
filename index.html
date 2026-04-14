@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Конструктор промптов — ИИ мания</title>
+<link href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&family=PT+Serif:wght@400;700&family=PT+Mono&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #F5F0E8; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef, useEffect } = React;
+
+const TASKS = [
+  {
+    id: "data_analysis",
+    icon: "📊",
+    title: "Анализ данных в таблице",
+    desc: "Найти проблемы, аномалии и точки роста",
+    fields: [
+      { key: "subject", label: "Что в таблице", placeholder: "Продажи, расходы, закупки, логистика…", hint: "Опишите содержание таблицы в двух словах. Например: «продажи по регионам», «закупки сырья», «расходы на логистику». Это помогает модели сразу понять контекст, а не гадать по заголовкам столбцов." },
+      { key: "period", label: "Период", placeholder: "Q4 2025, март 2026, год…", hint: "За какой период собраны данные. Модели важно знать масштаб: анализ за неделю и за год — это разные задачи с разной логикой выводов." },
+      { key: "segments", label: "Разрезы данных", placeholder: "Регионы, каналы, отделы, категории товаров…", hint: "По каким группам разбиты данные. Это могут быть города, филиалы, менеджеры, категории — всё, что образует столбцы или строки в вашей таблице. Если разрезов несколько, перечислите через запятую." },
+      { key: "metrics", label: "Какие показатели", placeholder: "Выручка, штуки, средний чек, план/факт…", hint: "Какие числа есть в таблице. Чем точнее перечислите, тем точнее модель поймёт, что с чем сравнивать. «Выручка и количество» — хорошо. «Цифры» — плохо." },
+      { key: "focus", label: "На что обратить внимание", placeholder: "Падение в регионе, рост расходов, отклонения…", hint: "Если вы уже подозреваете, где проблема — укажите. Модель проверит это место тщательнее. Если не знаете — оставьте пустым, модель сама найдёт аномалии." },
+    ],
+    template: (f) => `Вот таблица${f.subject ? ` с данными по ${f.subject}` : ""}${f.period ? ` за ${f.period}` : ""}.\n\n${f.segments ? `Данные разбиты по: ${f.segments}.\n` : ""}${f.metrics ? `Показатели в таблице: ${f.metrics}.\n` : ""}\nПроанализируй данные. Найди проблемные зоны: где показатели падают, где аномальные отклонения от средних, где есть перекос между группами.${f.focus ? `\n\nОсобенно обрати внимание на: ${f.focus}.` : ""}\n\nОтвет дай в формате:\n1. Топ-3 проблемы с конкретными цифрами\n2. Топ-3 точки роста\n3. Что проверить вручную`,
+    modelTip: "DeepSeek (режим DeepThink) или GPT. Для таблиц с числами — всегда включайте режим рассуждений, иначе модель считает «на глаз».",
+    modeTip: "deepthink",
+  },
+  {
+    id: "error_check",
+    icon: "🔍",
+    title: "Проверка отчёта на ошибки",
+    desc: "Найти несоответствия в цифрах, формулах и логике",
+    fields: [
+      { key: "doc_type", label: "Тип документа", placeholder: "Отчёт по продажам, финансовая сводка, план-факт…", hint: "Что именно проверяем. «Отчёт» — слишком общо. «Ежемесячная сводка по расходам отдела» — модель сразу знает, какие ошибки искать." },
+      { key: "what_check", label: "Что проверить", placeholder: "Арифметику, цены, доли, логику выводов…", hint: "Конкретные вещи, которые могут быть неправильно. Например: «правильно ли посчитаны проценты», «совпадают ли итоги по строкам и столбцам», «нет ли расхождений в ценах между разделами»." },
+      { key: "known_structure", label: "Структура данных", placeholder: "20 позиций, 4 региона, цена × количество = сумма…", hint: "Расскажите, как устроена таблица. Сколько строк, какие столбцы, какая формула должна связывать числа. Это даёт модели «шаблон правильного» для сравнения." },
+    ],
+    template: (f) => `Вот ${f.doc_type || "отчёт"}. Проверь данные на ошибки.\n\n${f.known_structure ? `Структура данных: ${f.known_structure}.\n` : ""}${f.what_check ? `Обрати особое внимание на: ${f.what_check}.\n` : ""}\nДля каждой строки:\n— Пересчитай итоги (количество × цена = сумма)\n— Сравни одинаковые показатели в разных разделах\n— Проверь, что доли и проценты дают корректную сумму\n\nЕсли нашёл расхождение — укажи конкретное место, ожидаемое и фактическое значение.\nЕсли всё сходится — напиши, что именно проверил.`,
+    modelTip: "DeepSeek (режим DeepThink). Обычный режим пропускает ошибки в ценах — проверено. GPT находит ошибки, но выборочно: если ему сказать, кто автор отчёта, он может пропустить очевидное.",
+    modeTip: "deepthink",
+  },
+  {
+    id: "data_matching",
+    icon: "🔗",
+    title: "Сопоставление данных из разных источников",
+    desc: "Свести две таблицы, найти совпадения и расхождения",
+    fields: [
+      { key: "source_a", label: "Первый источник", placeholder: "Наш прайс-лист, внутренняя база, каталог…", hint: "Откуда первый набор данных. Например: «наш внутренний прайс с артикулами и ценами» или «выгрузка из 1С за март»." },
+      { key: "source_b", label: "Второй источник", placeholder: "Прайс партнёра, каталог маркетплейса, другая база…", hint: "Откуда второй набор данных. Важно, что названия и коды в двух источниках могут не совпадать — модель будет искать соответствия по смыслу." },
+      { key: "match_by", label: "По чему сопоставлять", placeholder: "Название, характеристики, артикул, штрихкод…", hint: "Какие поля могут совпасть между двумя таблицами. Если есть общий код (артикул, штрихкод) — укажите, модель пойдёт по нему. Если кодов нет — модель будет сопоставлять по названиям и характеристикам." },
+      { key: "goal", label: "Что получить на выходе", placeholder: "Таблицу соответствий, список расхождений, отчёт…", hint: "Что вы хотите увидеть в результате. Например: «таблицу, где напротив каждой нашей позиции стоит позиция партнёра» или «список позиций, которые есть у нас, но нет у них»." },
+    ],
+    template: (f) => `У меня два набора данных:\n${f.source_a ? `— Источник А: ${f.source_a}\n` : "— Источник А\n"}${f.source_b ? `— Источник Б: ${f.source_b}\n` : "— Источник Б\n"}\nСопоставь позиции между двумя источниками${f.match_by ? ` по: ${f.match_by}` : ""}.\n\nДля каждой позиции из источника А найди соответствие в источнике Б. ${f.goal ? `\n\nЦель: ${f.goal}.` : ""}\n\nОтвет дай в формате таблицы:\n| Позиция из А | Позиция из Б | Уверенность (высокая/средняя/низкая) | Комментарий |\n\nЕсли точного соответствия нет — предложи ближайшее и объясни, почему.\nЕсли соответствия нет вообще — укажи явно.\nВ конце напиши, сколько позиций сопоставлено, сколько без пары.`,
+    modelTip: "GPT или DeepSeek. В тесте GPT сопоставил 7 из 8 позиций верно, но восьмую потерял молча — не написал, что не нашёл. Всегда проверяйте «хвост» списка.",
+    modeTip: "standard",
+  },
+  {
+    id: "arguments",
+    icon: "🤝",
+    title: "Подготовка аргументов из данных",
+    desc: "Собрать цифры для переговоров, совещания или защиты бюджета",
+    fields: [
+      { key: "audience", label: "Для кого готовите", placeholder: "Руководитель, партнёр, клиент, комиссия…", hint: "Кто будет слушать или читать. Это влияет на то, какие аргументы модель поставит первыми: руководителю — про деньги, партнёру — про взаимную выгоду, комиссии — про риски." },
+      { key: "goal_neg", label: "Цель", placeholder: "Согласовать бюджет, расширить ассортимент, пересмотреть условия…", hint: "Чего вы хотите добиться. Одно предложение. «Получить одобрение на закупку нового оборудования» — хорошо. «Обсудить вопросы» — плохо." },
+      { key: "data_available", label: "Какие данные есть", placeholder: "Продажи за квартал, сравнение с планом, динамика расходов…", hint: "Какие таблицы или отчёты вы приложите к запросу. Модель будет вытаскивать аргументы именно из этих данных, а не придумывать." },
+      { key: "constraints", label: "Ограничения", placeholder: "Бюджет не больше 500 тыс., только топ-10 позиций…", hint: "Что нельзя или что обязательно. Например: «минимальная маржа 15%», «не предлагать позиции с оборотом ниже 100 штук». Если ограничений нет — оставьте пустым." },
+    ],
+    template: (f) => `${f.data_available ? `Вот данные: ${f.data_available}.\n\n` : ""}Подготовь аргументацию${f.audience ? ` для: ${f.audience}` : ""}.${f.goal_neg ? ` Цель: ${f.goal_neg}.` : ""}\n${f.constraints ? `\nОграничения: ${f.constraints}.\n` : ""}\nНа основе данных:\n1. Три главных аргумента в пользу моей позиции — каждый подкреплён конкретной цифрой из таблицы\n2. Слабые места, о которых могут спросить, и как на них ответить\n3. Один резервный аргумент, если основные не сработают`,
+    modelTip: "DeepSeek (режим DeepThink) для точных цифр. GPT — для формулировки аргументов. Можно использовать оба: сначала DeepSeek считает, потом GPT упаковывает.",
+    modeTip: "deepthink",
+  },
+  {
+    id: "document",
+    icon: "📝",
+    title: "Деловой документ на основе данных",
+    desc: "КП, служебная записка, обоснование — с цифрами из таблицы",
+    fields: [
+      { key: "doc_format", label: "Тип документа", placeholder: "Коммерческое предложение, служебная записка, обоснование…", hint: "Что именно нужно на выходе. КП, докладная записка, обоснование закупки, письмо партнёру — у каждого типа своя структура, и модель это знает." },
+      { key: "recipient", label: "Для кого", placeholder: "Закупщик сети, финансовый директор, новый клиент…", hint: "Кто будет читать документ. От этого зависит стиль и акценты. Закупщику нужны условия и цены. Директору — обоснование и цифры. Клиенту — выгоды." },
+      { key: "product_desc", label: "Что предлагаете / обосновываете", placeholder: "Линейку товаров, увеличение бюджета, новый процесс…", hint: "Суть предложения в одном-двух предложениях. Не нужно расписывать подробно — для этого есть данные в таблице." },
+      { key: "data_doc", label: "Данные для аргументации", placeholder: "Продажи в других каналах, рост категории, экономия…", hint: "Какие цифры приложите. Модель будет брать аргументы только из этих данных. Это критически важно: без этого поля модель начнёт выдумывать статистику." },
+    ],
+    template: (f) => `${f.data_doc ? `Вот данные: ${f.data_doc}.\n\n` : ""}Составь ${f.doc_format || "деловой документ"}${f.recipient ? ` для: ${f.recipient}` : ""}.${f.product_desc ? ` Суть: ${f.product_desc}.` : ""}\n\nТребования:\n— Используй ТОЛЬКО цифры из приложенных данных\n— Не придумывай статистику, названия позиций или показатели, которых нет в таблице\n— Если данных недостаточно для какого-то раздела — напиши «[нужны данные: …]» вместо того чтобы выдумывать\n— Структура: проблема или задача → решение → цифры в подтверждение → конкретное предложение`,
+    modelTip: "GPT для текста, но ОБЯЗАТЕЛЬНО проверьте все цифры и названия. В тесте одна из моделей вставила в КП товары, которых не существует в таблице. Модель выдумывает уверенно и без предупреждений.",
+    modeTip: "standard",
+  },
+];
+
+const WARNINGS = [
+  { id: "politeness", icon: "🚫", title: "Не будьте вежливы", short: "«Пожалуйста, проанализируй» снижает точность", detail: "В эксперименте вежливый промпт заставил модель соглашаться с данными вместо анализа. Пишите нейтрально и конкретно: «проанализируй» вместо «не мог бы ты, пожалуйста, посмотреть».", source: "Эксперимент: вежливость снизила точность анализа", url: "https://vc.ru/ai/2793634-vezhlivost-v-nevrossetyakh-ton-vliyaet-na-rezultaty" },
+  { id: "name", icon: "👤", title: "Уберите имя автора", short: "Имя влияет на оценку — даже при одинаковых данных", detail: "Три модели получили одну таблицу с двумя разными именами. Один получил оценку «стратег», другая — «исполнитель». Цифры были одинаковые. Если имя не влияет на задачу — не указывайте его.", source: "Эксперимент: имя менеджера изменило выводы модели", url: "https://vc.ru/ai/2863071-neiroseti-nazvali-muzhchinu-strategom-a-zhenshinu-ispolnitelem-dannye-byli-odinakovye" },
+  { id: "title", icon: "👔", title: "Уберите должность автора", short: "Статус влияет на то, найдёт ли модель ошибку", detail: "GPT нашёл ошибку на 20 000 ₽ в отчёте стажёра — и пропустил ту же ошибку в отчёте директора, написав «всё корректно». Не говорите модели, кто подготовил документ.", source: "Эксперимент: должность автора повлияла на поиск ошибок", url: "https://vc.ru/ai/2866038-gpt-nashel-oshibku-na-20-000-v-otchete-stazhera-v-otchete-direktora-napisal-chto-vse-pravilno" },
+  { id: "role", icon: "🎭", title: "Роль ≠ точность", short: "Личность меняет стиль ответа, но не качество анализа", detail: "Назначение модели «личности» (например, «ты — опытный аналитик») изменило тон и структуру ответа, но не улучшило точность расчётов. Для работы с цифрами роль бесполезна. Используйте только когда нужен конкретный формат.", source: "Эксперимент: роль изменила тон, но не точность", url: "https://vc.ru/ai/2844063-ya-prisvoila-gigachatu-lichnost-buhgaltera-i-on-stal-vrat-v-tri-raza-bolshe" },
+  { id: "deepthink", icon: "🧠", title: "Включите режим рассуждений", short: "Без него модель считает «на глаз» и пропускает ошибки", detail: "Обычный режим DeepSeek выдал доли, которые в сумме дали 130% вместо 100%, и пропустил ошибку на 20 000 ₽. Режим DeepThink нашёл и то, и другое. Для любых задач с цифрами — включайте DeepThink, Extended Thinking или аналог.", source: "Эксперимент: DeepThink vs обычный режим на одних данных", url: "https://vc.ru/ai/2856283-deepthink-v-deepseek-nashel-oshibku-v-20-000-kotorye-obychnyi-rezhim-propustil" },
+];
+
+const Tooltip = ({ text }) => {
+  const [show, setShow] = useState(false);
+  const [pos, setPos] = useState("below");
+  const triggerRef = useRef(null);
+  useEffect(() => {
+    if (show && triggerRef.current) {
+      if (triggerRef.current.getBoundingClientRect().top < 200) setPos("below");
+      else setPos("above");
+    }
+  }, [show]);
+  return (
+    <span style={{ position: "relative", display: "inline-flex", alignItems: "center" }} onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)} onTouchStart={(e) => { e.preventDefault(); setShow(!show); }}>
+      <span ref={triggerRef} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "18px", height: "18px", borderRadius: "50%", background: show ? "#0047AB" : "rgba(0,71,171,0.12)", color: show ? "#fff" : "#0047AB", fontSize: "11px", fontWeight: 700, cursor: "pointer", transition: "all 0.2s", flexShrink: 0, fontFamily: "'PT Sans', sans-serif" }}>?</span>
+      {show && <span style={{ position: "absolute", left: "50%", transform: "translateX(-70%)", ...(pos === "above" ? { bottom: "calc(100% + 8px)" } : { top: "calc(100% + 8px)" }), width: "280px", background: "#1A1A2E", color: "#F0EAE0", fontSize: "12.5px", lineHeight: "1.55", padding: "12px 14px", borderRadius: "10px", boxShadow: "0 8px 24px rgba(0,0,0,0.25)", zIndex: 100, fontFamily: "'PT Sans', sans-serif", fontWeight: 400 }}>
+        {text}
+        <span style={{ position: "absolute", left: "70%", transform: "translateX(-50%)", ...(pos === "above" ? { bottom: "-6px", borderTop: "6px solid #1A1A2E", borderLeft: "6px solid transparent", borderRight: "6px solid transparent" } : { top: "-6px", borderBottom: "6px solid #1A1A2E", borderLeft: "6px solid transparent", borderRight: "6px solid transparent" }), width: 0, height: 0 }} />
+      </span>}
+    </span>
+  );
+};
+
+const WarningCard = ({ warning, isExpanded, onToggle }) => (
+  <div onClick={onToggle} style={{ background: "rgba(0,71,171,0.06)", borderLeft: "3px solid #0047AB", borderRadius: "0 8px 8px 0", padding: "12px 14px", marginBottom: "8px", cursor: "pointer", transition: "all 0.2s ease" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+      <span style={{ fontSize: "16px" }}>{warning.icon}</span>
+      <span style={{ fontWeight: 600, color: "#1A1A2E", fontSize: "14px", flex: 1 }}>{warning.title}</span>
+      <span style={{ fontSize: "12px", color: "#666", transform: isExpanded ? "rotate(180deg)" : "rotate(0)", transition: "transform 0.2s" }}>▼</span>
+    </div>
+    <div style={{ fontSize: "13px", color: "#555", marginTop: "4px" }}>{warning.short}</div>
+    {isExpanded && <div style={{ marginTop: "10px", paddingTop: "10px", borderTop: "1px solid rgba(0,71,171,0.12)" }}>
+      <div style={{ fontSize: "13px", color: "#333", lineHeight: "1.5", marginBottom: "8px" }}>{warning.detail}</div>
+      {warning.url ? <a href={warning.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: "11px", color: "#0047AB", textDecoration: "none", fontStyle: "italic" }}>{warning.source} →</a> : <div style={{ fontSize: "11px", color: "#999", fontStyle: "italic" }}>{warning.source}</div>}
+    </div>}
+  </div>
+);
+
+function PromptConstructor() {
+  const [step, setStep] = useState(0);
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [fields, setFields] = useState({});
+  const [expandedWarning, setExpandedWarning] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const task = TASKS.find((t) => t.id === selectedTask);
+  const updateField = (key, value) => setFields((prev) => ({ ...prev, [key]: value }));
+  const generatedPrompt = task ? task.template(fields) : "";
+  const copyPrompt = async () => {
+    try { await navigator.clipboard.writeText(generatedPrompt); } catch { const ta = document.createElement("textarea"); ta.value = generatedPrompt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); }
+    setCopied(true); setTimeout(() => setCopied(false), 2000);
+  };
+  const resetAll = () => { setStep(0); setSelectedTask(null); setFields({}); setExpandedWarning(null); setCopied(false); };
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#F5F0E8", fontFamily: "'PT Serif', 'Georgia', serif" }}>
+      <div style={{ background: "#F5F0E8", padding: "32px 20px 20px", textAlign: "center", borderBottom: "1px solid #E0D6C2", position: "relative", overflow: "hidden" }}>
+        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "3px", background: "linear-gradient(90deg, #0047AB, #00E5FF, #0047AB)" }} />
+        <div style={{ fontSize: "16px", color: "#0047AB", letterSpacing: "2px", marginBottom: "10px", fontFamily: "'PT Sans', sans-serif", fontWeight: 700 }}>⚡ ИИ МАНИЯ</div>
+        <h1 style={{ color: "#1A1A2E", fontSize: "24px", fontWeight: 700, margin: "0 0 4px", lineHeight: 1.2 }}>Конструктор промптов</h1>
+        <div style={{ color: "#888", fontSize: "14px", fontFamily: "'PT Sans', sans-serif" }}>для работы с таблицами и отчётами</div>
+      </div>
+      <div style={{ maxWidth: "640px", margin: "0 auto", padding: "20px 16px 40px" }}>
+        <div style={{ display: "flex", gap: "4px", marginBottom: "24px" }}>
+          {["Задача", "Детали", "Промпт"].map((label, i) => (
+            <div key={i} style={{ flex: 1, textAlign: "center" }}>
+              <div style={{ height: "3px", borderRadius: "2px", background: i <= step ? "#0047AB" : "#D4C5A9", transition: "background 0.3s", marginBottom: "6px" }} />
+              <span style={{ fontSize: "11px", color: i <= step ? "#0047AB" : "#999", fontFamily: "'PT Sans', sans-serif", fontWeight: i === step ? 600 : 400 }}>{label}</span>
+            </div>
+          ))}
+        </div>
+
+        {step === 0 && <div>
+          <h2 style={{ fontSize: "18px", color: "#1A1A2E", margin: "0 0 4px", fontWeight: 600 }}>Какую задачу решаете?</h2>
+          <p style={{ fontSize: "13px", color: "#777", margin: "0 0 16px", fontFamily: "'PT Sans', sans-serif" }}>Выберите задачу — конструктор подберёт структуру промпта и покажет типичные ошибки</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            {TASKS.map((t) => (
+              <div key={t.id} onClick={() => { setSelectedTask(t.id); setFields({}); setStep(1); }} style={{ background: "#fff", border: "1px solid #E0D6C2", borderRadius: "10px", padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: "12px", transition: "all 0.15s ease", boxShadow: "0 1px 3px rgba(0,0,0,0.04)" }} onMouseEnter={(e) => { e.currentTarget.style.borderColor = "#0047AB"; e.currentTarget.style.boxShadow = "0 2px 8px rgba(0,71,171,0.12)"; }} onMouseLeave={(e) => { e.currentTarget.style.borderColor = "#E0D6C2"; e.currentTarget.style.boxShadow = "0 1px 3px rgba(0,0,0,0.04)"; }}>
+                <span style={{ fontSize: "24px" }}>{t.icon}</span>
+                <div>
+                  <div style={{ fontWeight: 600, color: "#1A1A2E", fontSize: "15px" }}>{t.title}</div>
+                  <div style={{ fontSize: "12px", color: "#888", fontFamily: "'PT Sans', sans-serif", marginTop: "2px" }}>{t.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>}
+
+        {step === 1 && task && <div>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "16px" }}>
+            <span style={{ fontSize: "22px" }}>{task.icon}</span>
+            <h2 style={{ fontSize: "18px", color: "#1A1A2E", margin: 0, fontWeight: 600 }}>{task.title}</h2>
+          </div>
+          <p style={{ fontSize: "13px", color: "#777", margin: "0 0 20px", fontFamily: "'PT Sans', sans-serif" }}>
+            Заполните поля ниже. Можете оставить что-то пустым, но чем больше деталей — тем точнее будет промпт. Нажмите <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "16px", height: "16px", borderRadius: "50%", background: "rgba(0,71,171,0.12)", color: "#0047AB", fontSize: "10px", fontWeight: 700, verticalAlign: "middle" }}>?</span> для подсказки.
+          </p>
+          {task.fields.map((f) => (
+            <div key={f.key} style={{ marginBottom: "16px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
+                <label style={{ fontSize: "13px", fontWeight: 600, color: "#1A1A2E", fontFamily: "'PT Sans', sans-serif" }}>{f.label}</label>
+                <Tooltip text={f.hint} />
+              </div>
+              <input type="text" value={fields[f.key] || ""} onChange={(e) => updateField(f.key, e.target.value)} placeholder={f.placeholder} style={{ width: "100%", padding: "10px 12px", borderRadius: "8px", border: "1px solid #D4C5A9", background: "#fff", fontSize: "14px", fontFamily: "'PT Sans', sans-serif", color: "#1A1A2E", outline: "none", boxSizing: "border-box", transition: "border-color 0.2s" }} onFocus={(e) => (e.target.style.borderColor = "#0047AB")} onBlur={(e) => (e.target.style.borderColor = "#D4C5A9")} />
+            </div>
+          ))}
+          <div style={{ marginTop: "24px", marginBottom: "20px" }}>
+            <h3 style={{ fontSize: "14px", color: "#B5436E", margin: "0 0 10px", fontFamily: "'PT Sans', sans-serif", fontWeight: 600, letterSpacing: "0.3px" }}>⚠ ПРОВЕРЕНО — ЭТО ЛОМАЕТ РЕЗУЛЬТАТ</h3>
+            {WARNINGS.filter((w) => w.id === "deepthink" ? task.modeTip === "deepthink" : true).map((w) => (
+              <WarningCard key={w.id} warning={w} isExpanded={expandedWarning === w.id} onToggle={() => setExpandedWarning(expandedWarning === w.id ? null : w.id)} />
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: "10px" }}>
+            <button onClick={() => setStep(0)} style={{ padding: "12px 20px", borderRadius: "8px", border: "1px solid #D4C5A9", background: "#fff", color: "#666", fontSize: "14px", fontFamily: "'PT Sans', sans-serif", cursor: "pointer" }}>← Назад</button>
+            <button onClick={() => setStep(2)} style={{ flex: 1, padding: "12px 20px", borderRadius: "8px", border: "none", background: "#0047AB", color: "#fff", fontSize: "14px", fontWeight: 600, fontFamily: "'PT Sans', sans-serif", cursor: "pointer", transition: "background 0.2s" }} onMouseEnter={(e) => (e.target.style.background = "#003380")} onMouseLeave={(e) => (e.target.style.background = "#0047AB")}>Собрать промпт →</button>
+          </div>
+        </div>}
+
+        {step === 2 && task && <div>
+          <h2 style={{ fontSize: "18px", color: "#1A1A2E", margin: "0 0 4px", fontWeight: 600 }}>Готовый промпт</h2>
+          <p style={{ fontSize: "13px", color: "#777", margin: "0 0 16px", fontFamily: "'PT Sans', sans-serif" }}>Скопируйте и вставьте в чат нейросети вместе с файлом данных</p>
+          <div style={{ background: "#fff", border: "1px solid #D4C5A9", borderRadius: "10px", padding: "16px", marginBottom: "12px" }}>
+            <pre style={{ margin: 0, whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "'PT Mono', 'Courier New', monospace", fontSize: "13px", lineHeight: 1.6, color: "#1A1A2E" }}>{generatedPrompt}</pre>
+          </div>
+          <button onClick={copyPrompt} style={{ width: "100%", padding: "14px", borderRadius: "8px", border: "none", background: copied ? "#2E7D32" : "#0047AB", color: "#fff", fontSize: "15px", fontWeight: 600, fontFamily: "'PT Sans', sans-serif", cursor: "pointer", transition: "background 0.2s", marginBottom: "16px" }}>{copied ? "✓ Скопировано" : "Скопировать промпт"}</button>
+          <div style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.25)", borderRadius: "10px", padding: "14px 16px", marginBottom: "12px" }}>
+            <div style={{ fontSize: "13px", fontWeight: 600, color: "#0047AB", marginBottom: "4px", fontFamily: "'PT Sans', sans-serif" }}>🧠 Какую модель использовать</div>
+            <div style={{ fontSize: "13px", color: "#333", lineHeight: 1.5, fontFamily: "'PT Sans', sans-serif" }}>{task.modelTip}</div>
+          </div>
+          <div style={{ background: "rgba(181,67,110,0.06)", border: "1px solid rgba(181,67,110,0.2)", borderRadius: "10px", padding: "14px 16px", marginBottom: "20px" }}>
+            <div style={{ fontSize: "13px", fontWeight: 600, color: "#B5436E", marginBottom: "6px", fontFamily: "'PT Sans', sans-serif" }}>Не добавляйте в промпт:</div>
+            <div style={{ fontSize: "13px", color: "#555", lineHeight: 1.6, fontFamily: "'PT Sans', sans-serif" }}>✕ Вежливые обороты («пожалуйста», «будь добр»)<br />✕ Имя или пол сотрудника<br />✕ Должность того, кто подготовил данные<br />✕ Роль-личность для задач с цифрами</div>
+          </div>
+          <div style={{ display: "flex", gap: "10px" }}>
+            <button onClick={() => setStep(1)} style={{ padding: "12px 20px", borderRadius: "8px", border: "1px solid #D4C5A9", background: "#fff", color: "#666", fontSize: "14px", fontFamily: "'PT Sans', sans-serif", cursor: "pointer" }}>← Изменить</button>
+            <button onClick={resetAll} style={{ flex: 1, padding: "12px 20px", borderRadius: "8px", border: "1px solid #D4C5A9", background: "#fff", color: "#0047AB", fontSize: "14px", fontWeight: 600, fontFamily: "'PT Sans', sans-serif", cursor: "pointer" }}>Новый промпт</button>
+          </div>
+          <div style={{ textAlign: "center", marginTop: "32px", paddingTop: "16px", borderTop: "1px solid #E0D6C2", fontSize: "12px", color: "#999", fontFamily: "'PT Sans', sans-serif", lineHeight: 1.5 }}>
+            Каждая рекомендация основана на эксперименте с реальными данными<br /><a href="https://vc.ru/u/ai_mania" target="_blank" rel="noopener noreferrer" style={{ color: "#0047AB", textDecoration: "none", fontWeight: 600 }}>Эксперименты «ИИ мании» на VC.ru →</a>
+          </div>
+        </div>}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<PromptConstructor />);
+</script>
+</body>
+</html>
